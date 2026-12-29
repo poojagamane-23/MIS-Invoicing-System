@@ -40,15 +40,26 @@ public class CustomerService {
         if(existingId!=null&&request.id()!=null)require(existingId.equals(request.id()),"ID cannot be changed");
         return switch(resource){
             case "groups" -> {
-                ClientGroup g=existingId==null?new ClientGroup():find(groups,existingId);
-                setMaster(g,recordId,request);
-                g.chain=optional(chains,request.chainId());g.subzone=optional(subzones,request.subzoneId());
-                // An existing group cannot be restricted in a way that invalidates clients.
+                ClientGroup g=existingId==null?new ClientGroup():lockedGroup(existingId);
+                String name=request.name().trim();
+                require(!name.isBlank(),"Group name is required");
+                conflict(groups.existsByNameIgnoreCaseAndIdNot(name,recordId),"Group name already exists");
+                g.id=recordId;
+                g.name=name;
+                // A name-only edit must preserve existing relationships and description.
+                if(request.description()!=null)g.description=request.description();
+                if(request.chainId()!=null&&!request.chainId().isBlank()){
+                    require(g.isActive,"Inactive groups cannot be linked to a chain");
+                    require(g.chain==null||g.chain.id.equals(request.chainId()),"Existing group chain cannot be changed here");
+                    g.chain=find(chains,request.chainId());
+                }
+                if(request.subzoneId()!=null&&!request.subzoneId().isBlank())
+                    g.subzone=find(subzones,request.subzoneId());
                 for(Client c:clients.findAll())if(c.clientGroup.id.equals(recordId)){
                     require(g.chain==null||g.chain.id.equals(c.clientChain.id),"Group chain conflicts with an existing client");
                     require(g.subzone==null||g.subzone.id.equals(c.clientSubzone.id),"Group subzone conflicts with an existing client");
                 }
-                yield groups.save(g);
+                yield groups.saveAndFlush(g);
             }
             case "chains" -> {
                 Chain c=existingId==null?new Chain():find(chains,existingId);setMaster(c,recordId,request);yield chains.save(c);
@@ -69,7 +80,26 @@ public class CustomerService {
     private void setMaster(NamedEntity e,String id,Master request){
         e.id=id;e.name=request.name().trim();e.description=request.description();
     }
+    private ClientGroup lockedGroup(String id){
+        return groups.findForUpdate(id).orElseThrow(()->new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.NOT_FOUND,"Group not found"));
+    }
+
+    public ClientGroup setGroupActive(String id,boolean active){
+        ClientGroup group=lockedGroup(id);
+        if(!active&&group.isActive){
+            conflict(group.chain!=null||clients.existsByClientGroup_Id(id),
+                "Cannot deactivate this group because it is linked to a chain or client.");
+        }
+        group.isActive=active;
+        return groups.saveAndFlush(group);
+    }
+
     public void deleteMaster(String resource,String id){
+        if("groups".equals(resource)){
+            setGroupActive(id,false);
+            return;
+        }
         JpaRepository<? extends NamedEntity,String> repo=masterRepository(resource);
         find(repo,id);repo.deleteById(id);repo.flush();
     }
@@ -81,7 +111,10 @@ public class CustomerService {
         if(existingId==null)c.id=id("CL");
         c.name=r.name().trim();c.email=r.email();c.phone=r.phone();c.gstin=r.gstin();
         c.organization=r.organization();c.address=r.address();
-        c.clientGroup=find(groups,r.group());c.clientChain=find(chains,r.chain());
+        // Serialize group assignment with soft deletion to prevent new links to inactive groups.
+        c.clientGroup=lockedGroup(r.group());
+        require(c.clientGroup.isActive,"Select an active group");
+        c.clientChain=find(chains,r.chain());
         c.clientBrand=find(brands,r.brand());c.clientSubzone=find(subzones,r.subzone());
         require(c.clientGroup.chain==null||c.clientGroup.chain.id.equals(c.clientChain.id),"Client chain differs from group chain");
         require(c.clientGroup.subzone==null||c.clientGroup.subzone.id.equals(c.clientSubzone.id),"Client subzone differs from group subzone");

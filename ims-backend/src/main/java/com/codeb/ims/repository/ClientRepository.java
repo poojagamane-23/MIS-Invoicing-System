@@ -5,5 +5,6 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import java.util.*;
 public interface ClientRepository extends JpaRepository<Client, String> {
+    boolean existsByClientGroup_Id(String groupId);
 
 }

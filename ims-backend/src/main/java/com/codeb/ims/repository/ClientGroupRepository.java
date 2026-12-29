@@ -5,5 +5,10 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import java.util.*;
 public interface ClientGroupRepository extends JpaRepository<ClientGroup, String> {
+    boolean existsByNameIgnoreCaseAndIdNot(String name,String id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from ClientGroup g where g.id = :id")
+    Optional<ClientGroup> findForUpdate(@Param("id") String id);
 
 }

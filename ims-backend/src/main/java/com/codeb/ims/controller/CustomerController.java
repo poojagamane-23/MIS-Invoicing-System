@@ -23,6 +23,13 @@ public class CustomerController {
     @DeleteMapping("/{resource:groups|chains|brands|subzones}/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String resource,@PathVariable String id){service.deleteMaster(resource,id);}
 
+    // Group activation is admin-only under the existing SecurityConfig.
+    public record GroupStatus(@jakarta.validation.constraints.NotNull Boolean active) {}
+    @PatchMapping("/groups/{id}/active")
+    public ClientGroup groupStatus(@PathVariable String id,@Valid @RequestBody GroupStatus request){
+        return service.setGroupActive(id,request.active());
+    }
+
     @GetMapping("/clients") public List<Client> clients(){return service.listClients();}
     @GetMapping("/clients/{id}") public Client client(@PathVariable String id){return service.getClient(id);}
     @PostMapping("/clients") @ResponseStatus(HttpStatus.CREATED)

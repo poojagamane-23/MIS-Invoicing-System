@@ -1,62 +1,65 @@
-# LedgerDesk MIS — Login and Registration update
-This is the complete updated project, not a standalone login example. It contains the earlier IMS modules and the new secure authentication/authorization flows.
+# LedgerDesk — MIS and Invoicing System
+Complete Java 21 / Spring Boot / React / MySQL project containing Module 1 (User Login and Registration), Module 2 (Group Management), and the existing IMS workspace modules.
 
-## Start the backend (Eclipse)
-1. Back up your existing project and database. Extract this ZIP in a new folder. Import the inner **ims-backend** folder using File > Import > Maven > Existing Maven Projects; use JDK 21. If the old project has the same Maven name, close/remove it from the Eclipse workspace (do **not** delete your files), or use a separate workspace.
-2. MySQL Workbench: execute `CREATE DATABASE IF NOT EXISTS ims_db;` (existing IMS data is left intact; Hibernate will create the new users table).
-3. Open `ims-backend/src/main/resources/application.properties`. Set the MySQL password locally or provide DB_PASSWORD as an environment variable.
-4. Create the first administrator before starting: in Eclipse Run > Run Configurations > Java Application > ImsBackendApplication > Environment, add ADMIN_EMAIL (your chosen email) and ADMIN_PASSWORD (choose your own unique password of at least 8 characters, at most 72 UTF-8 bytes). The initial administrator is marked verified because it is created by the trusted local operator. If the email already exists, the bootstrap does not change its password or role. Do not commit credentials. No default administrator password is supplied.
-5. Run ImsBackendApplication.java > Run As > Java Application. Keep backend running on localhost:8080.
+## 1. Start locally in Eclipse
+1. Extract the ZIP to a new folder. Keep your existing project and database backup.
+2. In Eclipse, use **File > Import > Maven > Existing Maven Projects**.
+3. Select the extracted `ims-module2/ims-backend` folder containing `pom.xml`, tick the Maven project and click Finish. If an existing project with the same name prevents import, use a separate workspace or remove the old project from Eclipse without deleting its files.
+4. Select Java/JDK 21. Install dependencies via Maven > Update Project.
+5. Start MySQL and use the existing local database `ims_db`. If it does not exist, run `CREATE DATABASE IF NOT EXISTS ims_db;`. For an existing database, run the read-only checks from `ims-backend/database/module2-preflight.sql` before first startup, resolve duplicate names, and back up data. The project keeps existing tables and IDs.
+6. In Eclipse Run Configurations > Java Application > ImsBackendApplication > Environment, add local database settings:
+   - DB_URL=jdbc:mysql://localhost:3306/ims_db
+   - DB_USER=root (or your local MySQL username)
+   - DB_PASSWORD=your local MySQL password
+   - ADMIN_EMAIL=your chosen admin email
+   - ADMIN_PASSWORD=your own unique strong password (8+ characters, maximum 72 UTF-8 bytes)
+   - MAIL_MODE=console (local testing only)
+   The bootstrap creates a verified administrator only if the email does not already exist. If you reuse your local database, use the existing login. Never put credentials in Git.
+7. Run ImsBackendApplication.java as Java Application or Spring Boot App. Local port 8080.
+8. Verify Hibernate created the `is_active` column and name unique index in `client_groups`. If not, use the manual fallback comments in the preflight SQL for missing items only. Do not drop tables or data.
 
-## Start the frontend (VS Code)
-Open the inner **mis-frontend** folder containing package.json:
+## 2. Start React in VS Code
+Open the extracted `ims-module2/mis-frontend` folder with package.json.
 ```powershell
 npm install
 npm run dev -- --port 5173 --strictPort
 ```
-Open http://localhost:5173. The Vite proxy forwards /api to the backend. Use this same localhost address for login and email links. The UI now uses the backend instead of localStorage; previous browser-only demo records are not migrated. Login, registration, verification, reset, logout and all IMS records use backend APIs.
+Open http://localhost:5173. The frontend proxies /api to the Spring Boot server. Login as an administrator and select Customer Setup > Group Management.
 
-## Email verification and password reset
-Default local development mode is MAIL_MODE=console. The Eclipse console prints a **local email preview** containing the verification or password-reset link. This is NOT real email delivery. Do not use console mode in production: these links are secret and must not be exposed in logs. For testing, copy the link into a browser while the React app is running. Verification links expire in 24 hours; reset links in 30 minutes. Both are one-time, randomly generated and stored as hashes.
-- Register a sales account, copy verification link, confirm email, then login.
-- Forgot password: enter registered email; open reset link, enter new password twice, then sign in.
-- Resend verification is available.
-- For SMTP email delivery configure Eclipse environment: MAIL_MODE=smtp, MAIL_FROM (authorized sender address), SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_AUTH=true, SMTP_STARTTLS=true. Use credentials supplied by your mail provider, not a hardcoded password. The app depends on a working SMTP account/network. It does not include one. FRONTEND_URL must be the correct public frontend URL for email links.
+## 3. Module 1
+Registration, verification, login, session/CSRF, forgot/reset password, Admin/Sales role control and logout are retained. Local console mail preview can be used with the Eclipse console only. It does not send real email. The SMTP option remains from Module 1; Render's free web service needs an email provider REST API for real delivery. That adaptation has not been performed. Do not use local console mode for public production email flows because it logs secret links. The live deployment should not be represented as fully email-enabled until this is addressed and tested.
 
-## Roles (selected because the PDF does not define each restricted feature)
-| Feature | ADMIN | SALES |
-|---|---|---|
-| Dashboard, customers, sales, estimates, payments, invoices | Yes | Yes (no deletes) |
-| Group, chain, brand, subzone | Read/write/delete | Read only |
-| HR modules, detailed reports | Yes | No |
-| User management (list, add, enable/disable) | Yes | No |
-Public registration selects SALES only. Admins can add admin/sales users; they cannot disable their current account. Registered accounts must verify email.
-Role checks are enforced server-side and the navigation hides prohibited modules.
+## 4. Module 2
+- Unique automatically generated group ID (compatible with existing string IDs).
+- Case-insensitive unique, required group name.
+- Dashboard, search and active/inactive filter.
+- Add and update name; return to the group dashboard on success.
+- Guard soft deletion with direct chain link and chain-linked client checks.
+- Preserve records, reactivate, prevent selecting inactive groups for new clients.
+- Administrator writes; Sales read-only.
+- Existing group, chain and client table structures remain compatible with the previous project.
 
-## API details
-GET /api/auth/csrf obtains a CSRF header name/token and session cookie. Send that token in X-CSRF-TOKEN with every unsafe request. Session ID is changed and CSRF rotated upon login; fetch a fresh CSRF token after login. Use cookies (credentials: include). Do not put session IDs or tokens in localStorage.
-POST /api/auth/register (name,email,password,role)
-POST /api/auth/login (email,password)
-POST /api/auth/verify (token)
-POST /api/auth/resend (email)
-POST /api/auth/forgot (email)
-POST /api/auth/reset (token,password)
-GET /api/auth/me
-POST /api/auth/logout
-GET/POST /api/admin/users
-PATCH /api/admin/users/{id}/active (active)
-Existing billing/customer/HR APIs remain available according to role.
+See README-MODULE-2.md for API, migration and test details.
 
-## Postman
-Import the included IMS-Backend.postman_collection.json. Set adminEmail and adminPassword collection variables locally. Run CSRF, admin login, then new CSRF, followed by billing workflow. For registration, verification and reset, use the additional authentication requests. Copy the actual token from the console or email link into the collection variable; never share or commit it.
+## 5. Existing GitHub and Render
+This complete source snapshot is based on the previous project files provided in chat, not a new clone of your live repository. To keep your repository history, copy the contents into the original local Git project root, leaving its .git folder untouched. Review changes, retain any customizations and secrets stored outside Git, then commit and push:
+```powershell
+git status
+git add ims-backend mis-frontend Dockerfile .dockerignore .gitignore README.md README-MODULE-2.md
+git commit -m "Complete group management module"
+git push origin main
+```
+Do not run git init if you already have your project connected to GitHub.
 
-## Security and testing notes
-BCrypt password hashing, server-side sessions (15-minute API inactivity timeout), browser idle logout, CSRF protection, one-time expiring email tokens, session invalidation on password reset/account disable, JSON validation and a single-instance rate limiter. Real email delivery requires SMTP configuration. This is a local-development project, not production-hardened; use HTTPS, Secure session cookies, private secrets, a shared limiter/session store as needed, proper logging, and security review before deployment. Cross-site frontend/backend deployments require a same-site reverse proxy or a reviewed cookie/CSRF strategy; default localhost setup uses a same-origin Vite proxy.
-GST/payroll calculations and invoice PDF remain demonstration features, not statutory compliance or real payment gateway integration.
-The backend includes H2-based MockMvc tests; the React production build can be run with npm run build. For Eclipse, choose JDK 21 and run Maven test. Real MySQL/SMTP on your computer need separate verification.
+Keep the existing Render Docker Web Service and Railway database. The supplied Dockerfile compiles the React project and places its build into Spring Boot's static resources. Same-origin /api routes continue working.
+Keep the existing Render variables: DB_URL, DB_USER, DB_PASSWORD, SERVER_ADDRESS=0.0.0.0, COOKIE_SECURE=true, ADMIN_EMAIL, ADMIN_PASSWORD, FRONTEND_URL and CORS_ORIGINS (actual hosted URL). PORT is provided by Render; Docker defaults to 10000. Do not create a second server/database. Before production deployment back up the cloud MySQL database and run the preflight checks. Free hosting sleeps and does not guarantee 24/7 availability. Retest login and groups on the hosted application after deploying.
 
-## Sources
-- Provided Introduction and Functionalities in Login and Registration PDFs, earlier frontend/backend PDFs.
-- https://docs.spring.io/spring-security/reference/
-- https://docs.spring.io/spring-boot/reference/io/email.html
+## 6. Verification and limitations
+React production build verified. New integration tests are provided in the backend; Maven was not installed in the workspace so these tests and the Docker build were not executed. Real MySQL, browser interactions and deployment are not verified. Before deploying, run the group tests and existing authentication/billing tests with Eclipse or Maven. Sample GST/payroll/invoice functionality is illustrative, not statutory compliance/payment integration.
+
+## References
+- CodeB supplied Login and Registration and Group Management instructions.
+- https://docs.spring.io/spring-boot/
 - https://react.dev/learn
+- https://render.com/docs/docker
+- https://render.com/docs/outbound-connections

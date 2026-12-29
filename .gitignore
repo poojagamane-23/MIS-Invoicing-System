@@ -1,22 +1,11 @@
-# React
-node_modules/
-dist/
-
-# Spring Boot
-target/
-
-# Environment and secrets
-.env
-.env.*
-application-local.properties
-
-# Eclipse
-.classpath
-.project
-.settings/
-
-# VS Code
+**/node_modules/
+**/dist/
+**/target/
+**/.env
+**/.env.*
+**/.settings/
+**/.project
+**/.classpath
 .vscode/
-
-# Log files
+.idea/
 *.log

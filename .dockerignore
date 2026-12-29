@@ -5,3 +5,6 @@
 **/.env.*
 .git
 .vscode
+**/.settings
+**/.project
+**/.classpath
