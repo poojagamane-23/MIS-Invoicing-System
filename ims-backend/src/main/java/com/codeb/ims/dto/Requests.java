@@ -1,0 +1,45 @@
+package com.codeb.ims.dto;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+// JSON request bodies accepted by the REST controllers.
+public final class Requests {
+    private Requests() {}
+    public record Master(
+        @Pattern(regexp="[A-Za-z0-9_-]{1,48}") String id,
+        @NotBlank @Size(max=150) String name,
+        @Size(max=500) String description, String chainId, String subzoneId) {}
+    public record ClientRequest(
+        @NotBlank @Size(max=150) String name,
+        @NotBlank @Email @Size(max=254) String email,
+        @NotBlank @Size(max=30) String phone,
+        @NotBlank String group, @NotBlank String chain, @NotBlank String brand, @NotBlank String subzone,
+        @Pattern(regexp="^$|[0-9A-Z]{15}") String gstin,
+        @Size(max=250) String organization, @Size(max=500) String address) {}
+    public record SaleRequest(@NotBlank String clientId,@NotNull LocalDate date,
+        @NotBlank @Size(max=500) String description,
+        @NotNull @DecimalMin("0.01") @Digits(integer=11,fraction=2) BigDecimal amount,
+        @NotBlank String status) {}
+    public record EstimateRequest(@NotBlank String clientId,@NotNull LocalDate date,
+        @NotBlank @Size(max=500) String description,
+        @NotNull @Min(1) @Max(10000) Integer quantity,
+        @NotNull @DecimalMin("0.01") @Digits(integer=8,fraction=2) BigDecimal rate,
+        @NotNull Integer gst,@NotBlank String status) {}
+    public record PaymentRequest(@NotBlank String estimateId,@NotNull LocalDate date,
+        @NotNull @DecimalMin("0.01") @Digits(integer=13,fraction=2) BigDecimal amount,
+        @NotBlank String method,@NotBlank @Size(max=100) String reference) {}
+    public record InvoiceNote(@Size(max=1000) String note) {}
+    public record EmployeeRequest(@NotBlank @Size(max=150) String name,
+        @NotBlank @Email @Size(max=254) String email,@NotBlank @Size(max=50) String department,
+        @NotBlank @Size(max=100) String designation,@NotBlank String status) {}
+    public record AttendanceRequest(@NotBlank String employeeId,@NotNull LocalDate date,@NotBlank String status) {}
+    public record LeaveRequestBody(@NotBlank String employeeId,@NotNull LocalDate from,@NotNull LocalDate to,
+        @NotBlank @Size(max=500) String reason,@NotBlank String status) {}
+    public record PayrollRequest(@NotBlank String employeeId,
+        @NotBlank @Pattern(regexp="[0-9]{4}-(0[1-9]|1[0-2])") String month,
+        @NotNull @DecimalMin("0") @Digits(integer=11,fraction=2) BigDecimal basic,
+        @NotNull @DecimalMin("0") @Digits(integer=11,fraction=2) BigDecimal allowance,
+        @NotNull @DecimalMin("0") @Digits(integer=11,fraction=2) BigDecimal deduction,
+        @NotBlank String status) {}
+}
