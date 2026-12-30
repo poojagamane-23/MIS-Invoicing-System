@@ -269,7 +269,7 @@
         "url": "{{baseUrl}}/brands",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Demo Brand\",\n  \"chainId\": \"{{chainId}}\"\n}"
+          "raw": "{\n  \"brandName\": \"Demo Brand\",\n  \"chainId\": \"{{chainId}}\"\n}"
         }
       },
       "event": [

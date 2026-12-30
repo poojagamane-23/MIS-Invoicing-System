@@ -66,3 +66,6 @@ React production build verified. New integration tests are provided in the backe
 - https://react.dev/learn
 - https://render.com/docs/docker
 - https://render.com/docs/outbound-connections
+
+## Module 4 - Brand Management
+See [README-MODULE-4.md](README-MODULE-4.md) for the Brand Management workflow, database compatibility notes, test steps and deployment guidance.

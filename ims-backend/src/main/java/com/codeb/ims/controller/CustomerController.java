@@ -12,15 +12,15 @@ public class CustomerController {
     private final CustomerService service;
     public CustomerController(CustomerService service){this.service=service;}
 
-    @GetMapping("/{resource:groups|brands|subzones}")
+    @GetMapping("/{resource:groups|subzones}")
     public List<? extends NamedEntity> list(@PathVariable String resource){return service.listMaster(resource);}
-    @GetMapping("/{resource:groups|brands|subzones}/{id}")
+    @GetMapping("/{resource:groups|subzones}/{id}")
     public NamedEntity get(@PathVariable String resource,@PathVariable String id){return service.getMaster(resource,id);}
-    @PostMapping("/{resource:groups|brands|subzones}") @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping("/{resource:groups|subzones}") @ResponseStatus(HttpStatus.CREATED)
     public NamedEntity create(@PathVariable String resource,@Valid @RequestBody Master request){return service.saveMaster(resource,null,request);}
-    @PutMapping("/{resource:groups|brands|subzones}/{id}")
+    @PutMapping("/{resource:groups|subzones}/{id}")
     public NamedEntity update(@PathVariable String resource,@PathVariable String id,@Valid @RequestBody Master request){return service.saveMaster(resource,id,request);}
-    @DeleteMapping("/{resource:groups|brands|subzones}/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    @DeleteMapping("/{resource:groups|subzones}/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String resource,@PathVariable String id){service.deleteMaster(resource,id);}
 
     // Group activation is admin-only under the existing SecurityConfig.
@@ -43,6 +43,23 @@ public class CustomerController {
     @PatchMapping("/chains/{id}/active")
     public Chain chainStatus(@PathVariable String id,@Valid @RequestBody GroupStatus request){
         return service.setChainActive(id,request.active());
+    }
+
+    @GetMapping("/brands")
+    public List<Brand> brands(@RequestParam(required=false) String chainId,@RequestParam(required=false) String groupId){
+        return service.listBrands(chainId,groupId);
+    }
+    @GetMapping("/brands/{id}")
+    public NamedEntity brand(@PathVariable String id){return service.getMaster("brands",id);}
+    @PostMapping("/brands") @ResponseStatus(HttpStatus.CREATED)
+    public Brand createBrand(@Valid @RequestBody BrandRequest request){return service.saveBrand(null,request);}
+    @PutMapping("/brands/{id}")
+    public Brand updateBrand(@PathVariable String id,@Valid @RequestBody BrandRequest request){return service.saveBrand(id,request);}
+    @DeleteMapping("/brands/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteBrand(@PathVariable String id){service.setBrandActive(id,false);}
+    @PatchMapping("/brands/{id}/active")
+    public Brand brandStatus(@PathVariable String id,@Valid @RequestBody GroupStatus request){
+        return service.setBrandActive(id,request.active());
     }
 
     @GetMapping("/clients") public List<Client> clients(){return service.listClients();}

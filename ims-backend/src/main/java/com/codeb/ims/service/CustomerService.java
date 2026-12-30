@@ -18,13 +18,14 @@ public class CustomerService {
     private final BrandRepository brands;
     private final SubzoneRepository subzones;
     private final ChainNumberRepository numbers;
+    private final BrandNumberRepository brandNumbers;
     private final EstimateRepository estimates;
     private final InvoiceRepository invoices;
 
     public CustomerService(ClientRepository clients,ClientGroupRepository groups,
                            ChainRepository chains,BrandRepository brands,SubzoneRepository subzones,
-                           ChainNumberRepository numbers,EstimateRepository estimates,InvoiceRepository invoices){
-        this.clients=clients;this.groups=groups;this.chains=chains;this.brands=brands;this.subzones=subzones;this.numbers=numbers;this.estimates=estimates;this.invoices=invoices;
+                           ChainNumberRepository numbers,BrandNumberRepository brandNumbers,EstimateRepository estimates,InvoiceRepository invoices){
+        this.clients=clients;this.groups=groups;this.chains=chains;this.brands=brands;this.subzones=subzones;this.numbers=numbers;this.brandNumbers=brandNumbers;this.estimates=estimates;this.invoices=invoices;
     }
 
     public List<? extends NamedEntity> listMaster(String resource){return masterRepository(resource).findAll();}
@@ -68,18 +69,19 @@ public class CustomerService {
                 yield groups.saveAndFlush(g);
             }
             case "chains" -> throw new IllegalArgumentException("Use the Chain Management endpoint");
-            case "brands" -> {
-                Brand b=existingId==null?new Brand():find(brands,existingId);setMaster(b,recordId,request);
-                if(request.chainId()!=null&&!request.chainId().isBlank()){
-                    b.chain=lockedChain(request.chainId());
-                    require(b.chain.isActive,"Select an active chain");
-                }
-                for(Client c:clients.findAll())if(c.clientBrand.id.equals(recordId))
-                    require(b.chain==null||b.chain.id.equals(c.clientChain.id),"Brand chain conflicts with an existing client");
-                yield brands.save(b);
-            }
+            case "brands" -> throw new IllegalArgumentException("Use the Brand Management endpoint");
             case "subzones" -> {
-                Subzone z=existingId==null?new Subzone():find(subzones,existingId);setMaster(z,recordId,request);yield subzones.save(z);
+                Brand brand=request.brandId()==null||request.brandId().isBlank()?null:lockedBrand(request.brandId());
+                if(brand!=null) require(brand.isActive&&!brand.getNeedsSetup(),"Select an active, configured brand");
+                Subzone z=existingId==null?new Subzone():lockedSubzone(existingId);
+                // Preserve old links on name-only edits. Explicit reassignment must agree with clients.
+                if(brand!=null){
+                    conflict(clients.existsByClientSubzone_IdAndClientBrand_IdNot(recordId,brand.id),
+                        "Subzone belongs to a different brand in existing client records.");
+                    z.brand=brand;
+                }
+                setMaster(z,recordId,request);
+                yield subzones.saveAndFlush(z);
             }
             default -> throw new IllegalArgumentException("Unknown master");
         };
@@ -108,6 +110,7 @@ public class CustomerService {
             return;
         }
         if("chains".equals(resource)){setChainActive(id,false);return;}
+        if("brands".equals(resource)){setBrandActive(id,false);return;}
         JpaRepository<? extends NamedEntity,String> repo=masterRepository(resource);
         find(repo,id);repo.deleteById(id);repo.flush();
     }
@@ -158,6 +161,56 @@ public class CustomerService {
         return chains.saveAndFlush(chain);
     }
 
+    private Brand lockedBrand(String id){
+        return brands.findForUpdate(id).orElseThrow(()->new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.NOT_FOUND,"Brand not found"));
+    }
+    private Subzone lockedSubzone(String id){
+        return subzones.findForUpdate(id).orElseThrow(()->new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.NOT_FOUND,"Subzone not found"));
+    }
+
+    public List<Brand> listBrands(String chainId,String groupId){
+        return brands.findAll().stream()
+            .filter(b->chainId==null||chainId.isBlank()||chainId.equals(b.getChainId()))
+            .filter(b->groupId==null||groupId.isBlank()||groupId.equals(b.getGroupId()))
+            .toList();
+    }
+
+    public Brand saveBrand(String existingId,BrandRequest request){
+        String name=request.brandName().trim();
+        require(!name.isBlank()&&name.length()<=50,"Brand name must contain 1 to 50 characters");
+        Chain chain=lockedChain(request.chainId());
+        require(chain.isActive&&!chain.getNeedsSetup(),"Select an active, configured company");
+        Brand brand=existingId==null?new Brand():lockedBrand(existingId);
+        if(existingId==null){
+            brand.id=request.id()==null?id("BR"):request.id();
+            conflict(brands.existsById(brand.id),"ID already exists");
+        }else if(request.id()!=null) require(existingId.equals(request.id()),"ID cannot be changed");
+        conflict(clients.existsByClientBrand_IdAndClientChain_IdNot(brand.id,chain.id),
+            "Cannot change company because this brand has clients linked to another company.");
+        if(brand.brandId==null)brand.brandId=brandNumbers.saveAndFlush(new BrandNumber()).id;
+        brand.name=name;
+        brand.brandName=name;
+        brand.chain=chain;
+        return brands.saveAndFlush(brand);
+    }
+
+    public Brand setBrandActive(String id,boolean active){
+        // Zone assignment and client assignment lock the same brand row.
+        Brand brand=lockedBrand(id);
+        if(!active&&brand.isActive){
+            conflict(subzones.existsByBrand_Id(id),"Cannot deactivate this brand because it is linked to a zone.");
+            conflict(clients.existsByClientBrand_Id(id),"Cannot deactivate this brand because it is linked to a client.");
+        }
+        if(active){
+            require(!brand.getNeedsSetup(),"Complete the brand details before reactivation");
+            require(brand.chain.isActive,"Select an active company before reactivation");
+        }
+        brand.isActive=active;
+        return brands.saveAndFlush(brand);
+    }
+
     public List<Client> listClients(){return clients.findAll();}
     public Client getClient(String id){return find(clients,id);}
     public Client saveClient(String existingId,ClientRequest r){
@@ -171,7 +224,10 @@ public class CustomerService {
         c.clientChain=lockedChain(r.chain());
         require(c.clientChain.isActive,"Select an active chain");
         require(c.clientChain.customerGroup==null||c.clientChain.customerGroup.id.equals(c.clientGroup.id),"Chain belongs to a different group");
-        c.clientBrand=find(brands,r.brand());c.clientSubzone=find(subzones,r.subzone());
+        c.clientBrand=lockedBrand(r.brand());
+        require(c.clientBrand.isActive&&!c.clientBrand.getNeedsSetup(),"Select an active, configured brand");
+        c.clientSubzone=lockedSubzone(r.subzone());
+        require(c.clientSubzone.brand==null||c.clientSubzone.brand.id.equals(c.clientBrand.id),"Subzone belongs to a different brand");
         require(c.clientChain.customerGroup!=null||c.clientGroup.chain==null||c.clientGroup.chain.id.equals(c.clientChain.id),"Client chain differs from group chain");
         require(c.clientGroup.subzone==null||c.clientGroup.subzone.id.equals(c.clientSubzone.id),"Client subzone differs from group subzone");
         require(c.clientBrand.chain==null||c.clientBrand.chain.id.equals(c.clientChain.id),"Client chain differs from brand chain");
