@@ -5,5 +5,6 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import java.util.*;
 public interface BrandRepository extends JpaRepository<Brand, String> {
+    boolean existsByChain_Id(String id);
 
 }

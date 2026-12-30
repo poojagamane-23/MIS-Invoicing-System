@@ -1,0 +1,6 @@
+.chain-tools{flex-wrap:wrap;justify-content:flex-start}
+.chain-tools .search{flex:1;min-width:180px}
+.chain-tools>small{margin-left:auto}
+.chain-legacy{display:block;color:#845710;font-size:11px;margin-top:4px}
+.chain-module table{min-width:760px}
+@media(max-width:650px){.chain-tools .search{width:100%;min-width:0}.chain-tools>small{margin-left:0}}

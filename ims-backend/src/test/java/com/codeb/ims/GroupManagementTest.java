@@ -68,11 +68,12 @@ class GroupManagementTest {
             .contentType(MediaType.APPLICATION_JSON).content("{\"active\":true}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.isActive").value(true));
 
-        String chain=create("chains","{\"name\":\"Module 2 Chain\"}");
-        String linked=create("groups","{\"name\":\"Module 2 Linked Group\",\"chainId\":\""+chain+"\"}");
+        String linked=create("groups","{\"name\":\"Module 2 Linked Group\"}");
+        String chain=create("chains","{\"companyName\":\"Module 2 Chain\",\"gstnNo\":\"27ABCDE1234F2Z5\",\"groupId\":\""+linked+"\"}");
         mvc.perform(put("/api/groups/"+linked).session(session).header("X-CSRF-TOKEN",csrf)
             .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Module 2 Linked Rename\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.chainId").value(chain));
+            .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(linked));
+        mvc.perform(get("/api/chains/"+chain).session(session)).andExpect(jsonPath("$.groupId").value(linked));
         mvc.perform(delete("/api/groups/"+linked).session(session).header("X-CSRF-TOKEN",csrf))
             .andExpect(status().isConflict());
         assertTrue(groups.findById(linked).orElseThrow().isActive);
@@ -80,9 +81,10 @@ class GroupManagementTest {
         String brand=create("brands","{\"name\":\"Module 2 Brand\"}");
         String subzone=create("subzones","{\"name\":\"Module 2 Subzone\"}");
         String clientGroup=create("groups","{\"name\":\"Module 2 Client Linked Group\"}");
+        String clientChain=create("chains","{\"companyName\":\"Module 2 Client Chain\",\"gstnNo\":\"27ABCDE1234F3Z5\",\"groupId\":\""+clientGroup+"\"}");
         String clientBody="""
             {"name":"Module 2 Client","email":"module2@example.com","phone":"1234567890","group":"%s","chain":"%s","brand":"%s","subzone":"%s"}
-            """.formatted(clientGroup,chain,brand,subzone);
+            """.formatted(clientGroup,clientChain,brand,subzone);
         create("clients",clientBody);
         mvc.perform(delete("/api/groups/"+clientGroup).session(session).header("X-CSRF-TOKEN",csrf))
             .andExpect(status().isConflict());

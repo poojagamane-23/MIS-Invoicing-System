@@ -5,5 +5,6 @@ import org.springframework.data.repository.query.Param;
 import jakarta.persistence.LockModeType;
 import java.util.*;
 public interface InvoiceRepository extends JpaRepository<Invoice, String> {
+    boolean existsByChain_Id(String id);
     Optional<Invoice> findByEstimate_Id(String estimateId);
 }

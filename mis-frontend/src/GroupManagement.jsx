@@ -4,6 +4,7 @@ import './group-management.css';
 
 export default function GroupManagement({isAdmin,onChanged}) {
   const [groups,setGroups]=useState([]);
+  const [chains,setChains]=useState([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
@@ -16,7 +17,7 @@ export default function GroupManagement({isAdmin,onChanged}) {
 
   async function load(){
     setLoading(true);
-    try { setGroups(await api('/groups')); }
+    try { const [g,c]=await Promise.all([api('/groups'),api('/chains')]);setGroups(g);setChains(c); }
     catch(e){setError(e.message);}
     finally {setLoading(false);}
   }
@@ -110,9 +111,9 @@ export default function GroupManagement({isAdmin,onChanged}) {
           <small>{rows.length} of {groups.length} groups</small>
         </div>
         <div className="table-scroll">
-          <table><thead><tr><th>Group ID</th><th>Group Name</th><th>Chain ID</th><th>Status</th>{isAdmin&&<th>Actions</th>}</tr></thead>
+          <table><thead><tr><th>Group ID</th><th>Group Name</th><th>Chain IDs</th><th>Status</th>{isAdmin&&<th>Actions</th>}</tr></thead>
             <tbody>{rows.map(group=><tr key={group.id}>
-              <td className="group-id">{group.id}</td><td><strong>{group.name}</strong></td><td>{group.chainId||'—'}</td>
+              <td className="group-id">{group.id}</td><td><strong>{group.name}</strong></td><td>{[...new Set([...chains.filter(c=>c.groupId===group.id).map(c=>String(c.chainId??c.id)),...(group.chainId&&!chains.some(c=>c.id===group.chainId&&c.groupId===group.id)?[group.chainId]:[])])].join(', ')||'—'}</td>
               <td><span className={'badge '+(group.isActive?'green':'red')}>{group.isActive?'Active':'Inactive'}</span></td>
               {isAdmin&&<td><div className="row-actions">
                 <button className="text-btn" disabled={busy} onClick={()=>openEditor(group)}>Edit</button>

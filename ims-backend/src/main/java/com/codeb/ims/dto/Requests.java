@@ -10,6 +10,10 @@ public final class Requests {
         @Pattern(regexp="[A-Za-z0-9_-]{1,48}") String id,
         @NotBlank @Size(max=150) String name,
         @Size(max=500) String description, String chainId, String subzoneId) {}
+    public record ChainRequest(
+        @NotBlank(message="Company name is required") @Size(max=255) String companyName,
+        @NotBlank(message="GSTN number is required") @Size(max=15) String gstnNo,
+        @NotBlank(message="Select an active group") String groupId) {}
     public record ClientRequest(
         @NotBlank @Size(max=150) String name,
         @NotBlank @Email @Size(max=254) String email,

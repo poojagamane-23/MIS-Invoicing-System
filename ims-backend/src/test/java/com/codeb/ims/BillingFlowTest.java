@@ -44,21 +44,21 @@ class BillingFlowTest {
 
     @Test
     void fullBillingFlow()throws Exception {
-        create("chains","{\"id\":\"CH-T\",\"name\":\"Test Chain\"}");
         create("subzones","{\"id\":\"SZ-T\",\"name\":\"Test Subzone\"}");
-        create("groups","{\"id\":\"GR-T\",\"name\":\"Test Group\",\"chainId\":\"CH-T\",\"subzoneId\":\"SZ-T\"}");
-        create("brands","{\"id\":\"BR-T\",\"name\":\"Test Brand\",\"chainId\":\"CH-T\"}");
+        create("groups","{\"id\":\"GR-T\",\"name\":\"Test Group\",\"subzoneId\":\"SZ-T\"}");
+        String chain=idOf(create("chains","{\"companyName\":\"Test Chain\",\"gstnNo\":\"27ABCDE1234F1Z5\",\"groupId\":\"GR-T\"}"));
+        create("brands","{\"id\":\"BR-T\",\"name\":\"Test Brand\",\"chainId\":\""+chain+"\"}");
         String client=idOf(create("clients","""
-            {"name":"Test Client","email":"test@example.com","phone":"1234567890","group":"GR-T","chain":"CH-T","brand":"BR-T","subzone":"SZ-T"}
-            """));
+            {"name":"Test Client","email":"test@example.com","phone":"1234567890","group":"GR-T","chain":"%s","brand":"BR-T","subzone":"SZ-T"}
+            """.formatted(chain)));
         mvc.perform(get("/api/clients/"+client)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.chain").value("CH-T"));
+            .andExpect(jsonPath("$.chain").value(chain));
         String estimateBody="""
             {"clientId":"%s","date":"2026-01-01","description":"Support","quantity":2,"rate":100,"gst":18,"status":"Accepted"}
             """.formatted(client);
         String estimate=idOf(create("estimates",estimateBody));
         mvc.perform(get("/api/estimates/"+estimate)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.chainId").value("CH-T")).andExpect(jsonPath("$.total").value(236.0));
+            .andExpect(jsonPath("$.chainId").value(chain)).andExpect(jsonPath("$.total").value(236.0));
         mvc.perform(post("/api/payments").contentType(MediaType.APPLICATION_JSON).content(payment(estimate,237,"OVER")))
             .andExpect(status().isBadRequest());
         String first=idOf(create("payments",payment(estimate,100,"REF-A")));
