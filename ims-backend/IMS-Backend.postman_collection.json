@@ -379,7 +379,7 @@
             "type": "text/javascript",
             "exec": [
               "pm.test(\"Partial payment recorded\", () => pm.response.to.have.status(201));",
-              "pm.test(\"No invoice yet\", () => pm.expect(pm.response.json().invoiceId).to.eql(null));"
+              "pm.test(\"Partial invoice created\", () => pm.expect(pm.response.json().invoiceId).to.be.a(\"string\"));"
             ]
           }
         }
@@ -472,7 +472,7 @@
       }
     },
     {
-      "name": "14 Add invoice note",
+      "name": "14 Update invoice email",
       "request": {
         "method": "PATCH",
         "header": [
@@ -485,10 +485,10 @@
             "value": "{{csrf}}"
           }
         ],
-        "url": "{{baseUrl}}/invoices/{{invoiceId}}/note",
+        "url": "{{baseUrl}}/invoices/{{invoiceId}}/email",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"note\": \"Fully paid\"\n}"
+          "raw": "{\"emailId\": \"billing@example.com\"}"
         }
       }
     },

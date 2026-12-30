@@ -1,10 +1,10 @@
 # LedgerDesk — MIS and Invoicing System
-Complete Java 21 / Spring Boot / React / MySQL project containing Module 1 (User Login and Registration), Module 2 (Group Management), Module 3 (Chain Management), Module 4 (Brand Management), Module 5 (Zone Management), Module 6 (Estimate Management), and the existing IMS workspace modules.
+Complete Java 21 / Spring Boot / React / MySQL project containing Module 1 (User Login and Registration), Module 2 (Group Management), Module 3 (Chain Management), Module 4 (Brand Management), Module 5 (Zone Management), Module 6 (Estimate Management), Module 7 (Invoice Management), and the existing IMS workspace modules.
 
 ## 1. Start locally in Eclipse
 1. Extract the ZIP to a new folder. Keep your existing project and database backup.
 2. In Eclipse, use **File > Import > Maven > Existing Maven Projects**.
-3. Select the extracted `ims-module6/ims-backend` folder containing `pom.xml`, tick the Maven project and click Finish. If an existing project with the same name prevents import, use a separate workspace or remove the old project from Eclipse without deleting its files.
+3. Select the extracted `ims-module7/ims-backend` folder containing `pom.xml`, tick the Maven project and click Finish. If an existing project with the same name prevents import, use a separate workspace or remove the old project from Eclipse without deleting its files.
 4. Select Java/JDK 21. Install dependencies via Maven > Update Project.
 5. Start MySQL and use the existing local database `ims_db`. If it does not exist, run `CREATE DATABASE IF NOT EXISTS ims_db;`. For an existing database, run the read-only checks from `ims-backend/database/module2-preflight.sql` before first startup, resolve duplicate names, and back up data. The project keeps existing tables and IDs.
 6. In Eclipse Run Configurations > Java Application > ImsBackendApplication > Environment, add local database settings:
@@ -19,7 +19,7 @@ Complete Java 21 / Spring Boot / React / MySQL project containing Module 1 (User
 8. Verify Hibernate created the `is_active` column and name unique index in `client_groups`. If not, use the manual fallback comments in the preflight SQL for missing items only. Do not drop tables or data.
 
 ## 2. Start React in VS Code
-Open the extracted `ims-module6/mis-frontend` folder with package.json.
+Open the extracted `ims-module7/mis-frontend` folder with package.json.
 ```powershell
 npm install
 npm run dev -- --port 5173 --strictPort
@@ -49,7 +49,7 @@ This complete source snapshot is based on the previous project files provided in
 ```powershell
 git status
 git add .
-git commit -m "Complete Module 6 - Estimate Management"
+git commit -m "Complete Module 7 - Invoice Management"
 git push origin main
 ```
 Do not run git init if you already have your project connected to GitHub.
@@ -75,3 +75,6 @@ See [README-MODULE-5.md](README-MODULE-5.md) for setup, database compatibility, 
 
 ## Module 6 - Estimate Management
 See [README-MODULE-6.md](README-MODULE-6.md) for requirements, database verification, test steps and deployment.
+
+## Module 7 - Invoice Management
+See [README-MODULE-7.md](README-MODULE-7.md). Partial and full payments now create/update a cumulative invoice; real PDF download and recipient email workflow replace the earlier invoice preview. Earlier module README files are retained as historical descriptions, and Module 7 supersedes their billing behavior.

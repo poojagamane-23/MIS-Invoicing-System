@@ -25,3 +25,11 @@ export async function api(path,method='GET',body){
   throw e;
  }
 }
+
+export async function invoicePdf(id){
+ const res=await fetch(BASE+'/invoices/'+encodeURIComponent(id)+'/pdf',{credentials:'include'});
+ if(res.status===401)window.dispatchEvent(new Event('ims-session-ended'));
+ if(!res.ok)throw new Error('Unable to load invoice PDF ('+res.status+')');
+ if(!(res.headers.get('content-type')||'').includes('application/pdf'))throw new Error('Invalid PDF response');
+ return res.blob();
+}

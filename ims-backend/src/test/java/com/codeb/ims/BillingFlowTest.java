@@ -70,11 +70,20 @@ class BillingFlowTest {
             .andExpect(jsonPath("$.estimatedId").isNumber()).andExpect(jsonPath("$.totalCost").value(200.0))
             .andExpect(jsonPath("$.groupName").value("Test Group")).andExpect(jsonPath("$.brandName").value("Test Brand"))
             .andExpect(jsonPath("$.zoneName").value("Test Subzone")).andExpect(jsonPath("$.deliveryDate").value("2026-01-10"));
+        mvc.perform(post("/api/estimates/"+estimate+"/invoice").contentType(MediaType.APPLICATION_JSON).content("{\"emailId\":\"billing@example.com\"}"))
+            .andExpect(status().isBadRequest());
         mvc.perform(post("/api/payments").contentType(MediaType.APPLICATION_JSON).content(payment(estimate,237,"OVER")))
             .andExpect(status().isBadRequest());
         String first=idOf(create("payments",payment(estimate,100,"REF-A")));
-        mvc.perform(get("/api/invoices")).andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(put("/api/estimates/"+estimate).contentType(MediaType.APPLICATION_JSON).content(estimateBody))
+        String partialInvoice=mapper.readTree(mvc.perform(get("/api/payments/"+first)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("invoiceId").asText();
+        mvc.perform(get("/api/invoices/"+partialInvoice)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.invoiceNo").isNumber()).andExpect(jsonPath("$.status").value("Partial"))
+            .andExpect(jsonPath("$.amountPaid").value(100.0)).andExpect(jsonPath("$.balance").value(136.0))
+            .andExpect(jsonPath("$.chainGstn").value("27ABCDE1234F1Z5"));
+        mvc.perform(get("/api/invoices/"+partialInvoice+"/pdf")).andExpect(status().isOk())
+            .andExpect(content().contentType(MediaType.APPLICATION_PDF));
+        mvc.perform(get("/api/invoices")).andExpect(jsonPath("$.length()").value(1));
+        mvc.perform(put("/api/estimates/"+estimate).contentType(MediaType.APPLICATION_JSON).content(estimateBody.replace("\"quantity\":2","\"quantity\":3")))
             .andExpect(status().isConflict());
         mvc.perform(post("/api/payments").contentType(MediaType.APPLICATION_JSON).content(payment(estimate,1,"REF-A")))
             .andExpect(status().isConflict());
@@ -82,12 +91,24 @@ class BillingFlowTest {
             .andExpect(status().isConflict());
         String finalPayment=create("payments",payment(estimate,136,"REF-B"));
         String invoice=mapper.readTree(finalPayment).get("invoiceId").asText();
+        org.junit.jupiter.api.Assertions.assertEquals(partialInvoice,invoice);
         mvc.perform(get("/api/invoices/"+invoice)).andExpect(status().isOk())
             .andExpect(jsonPath("$.amount").value(236.0)).andExpect(jsonPath("$.status").value("Paid"));
         mvc.perform(get("/api/payments/"+first)).andExpect(jsonPath("$.invoiceId").value(invoice));
         mvc.perform(get("/api/invoices")).andExpect(jsonPath("$.length()").value(1));
-        mvc.perform(patch("/api/invoices/"+invoice+"/note").contentType(MediaType.APPLICATION_JSON).content("{\"note\":\"Paid in full\"}"))
-            .andExpect(status().isOk()).andExpect(jsonPath("$.note").value("Paid in full"));
+        mvc.perform(patch("/api/invoices/"+invoice+"/email").contentType(MediaType.APPLICATION_JSON).content("{\"emailId\":\"billing@example.com\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.emailId").value("billing@example.com"));
+        mvc.perform(put("/api/estimates/"+estimate).contentType(MediaType.APPLICATION_JSON).content(estimateBody.replace("Support","Service support")))
+            .andExpect(status().isOk());
+        mvc.perform(get("/api/invoices/"+invoice)).andExpect(jsonPath("$.serviceDetails").value("Service support"));
+        mvc.perform(post("/api/estimates/"+estimate+"/invoice").contentType(MediaType.APPLICATION_JSON).content("{\"emailId\":\"billing@example.com\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.email.status").value("PREVIEW")).andExpect(jsonPath("$.invoice.id").value(invoice));
+        mvc.perform(MockMvcRequestBuilders.delete("/api/invoices/"+invoice).session(session).header("X-CSRF-TOKEN",csrf)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/invoices/"+invoice)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/payments/"+first)).andExpect(status().isOk()).andExpect(jsonPath("$.invoiceId").isEmpty());
+        mvc.perform(post("/api/estimates/"+estimate+"/invoice").contentType(MediaType.APPLICATION_JSON).content("{\"emailId\":\"billing@example.com\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.invoice.balance").value(0.0)).andExpect(jsonPath("$.invoice.amountPaid").value(236.0))
+            .andExpect(jsonPath("$.email.status").value("PREVIEW"));
         mvc.perform(get("/api/reports/billing")).andExpect(status().isOk()).andExpect(jsonPath("$[0].paymentStatus").value("Paid"));
     }
     String payment(String estimate,int amount,String reference){

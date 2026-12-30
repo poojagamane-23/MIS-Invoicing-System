@@ -2,6 +2,7 @@ package com.codeb.ims.dto;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 // JSON request bodies accepted by the REST controllers.
 public final class Requests {
@@ -43,8 +44,8 @@ public final class Requests {
         @NotNull LocalDate deliveryDate, @Size(max=100) String deliveryDetails) {}
     public record PaymentRequest(@NotBlank String estimateId,@NotNull LocalDate date,
         @NotNull @DecimalMin("0.01") @Digits(integer=13,fraction=2) BigDecimal amount,
-        @NotBlank String method,@NotBlank @Size(max=100) String reference) {}
-    public record InvoiceNote(@Size(max=1000) String note) {}
+        @NotBlank String method,@NotBlank @Size(max=100) String reference, LocalTime paymentTime) {}
+    public record InvoiceEmail(@NotBlank @Email @Size(max=50) String emailId) {}
     public record EmployeeRequest(@NotBlank @Size(max=150) String name,
         @NotBlank @Email @Size(max=254) String email,@NotBlank @Size(max=50) String department,
         @NotBlank @Size(max=100) String designation,@NotBlank String status) {}

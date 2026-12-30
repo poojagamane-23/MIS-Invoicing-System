@@ -10,6 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
+import java.time.*;
 import static com.codeb.ims.service.ServiceSupport.*;
 
 @Service
@@ -21,9 +22,10 @@ public class BillingService {
     private final PaymentRepository payments;
     private final InvoiceRepository invoices;
     private final EstimateNumberRepository estimateNumbers;
+    private final InvoiceNumberRepository invoiceNumbers;
 
-    public BillingService(ClientRepository clients,SaleRepository sales,EstimateRepository estimates,PaymentRepository payments,InvoiceRepository invoices,EstimateNumberRepository estimateNumbers){
-        this.clients=clients;this.sales=sales;this.estimates=estimates;this.payments=payments;this.invoices=invoices;this.estimateNumbers=estimateNumbers;
+    public BillingService(ClientRepository clients,SaleRepository sales,EstimateRepository estimates,PaymentRepository payments,InvoiceRepository invoices,EstimateNumberRepository estimateNumbers,InvoiceNumberRepository invoiceNumbers){
+        this.clients=clients;this.sales=sales;this.estimates=estimates;this.payments=payments;this.invoices=invoices;this.estimateNumbers=estimateNumbers;this.invoiceNumbers=invoiceNumbers;
     }
     public List<Sale> listSales(){return sales.findAll();}
     public Sale getSale(String id){return find(sales,id);}
@@ -44,7 +46,11 @@ public class BillingService {
     public Estimate saveEstimate(String existingId,EstimateRequest r){
         Estimate e=existingId==null?new Estimate():locked(existingId);
         if(existingId==null)e.id=id("EST");
-        else conflict(payments.existsByEstimate_Id(e.id),"An estimate with payments cannot be edited");
+        else if(payments.existsByEstimate_Id(e.id)){
+            conflict(!e.client.id.equals(r.clientId())||!e.quantity.equals(r.quantity())||e.rate.compareTo(r.rate())!=0||!e.gst.equals(r.gst())||!e.date.equals(r.date()),
+                "Client and financial amounts cannot change after payment; only service/delivery details and status may be updated");
+            conflict(!e.chain.id.equals(e.client.clientChain.id),"Client chain changed since payment");
+        }
         e.client=find(clients,r.clientId());
         // The chain is derived from the client, not trusted from the request.
         Client c=e.client;
@@ -66,7 +72,12 @@ public class BillingService {
         e.subtotal=e.rate.multiply(BigDecimal.valueOf(e.quantity)).setScale(2,RoundingMode.HALF_UP);
         e.tax=e.subtotal.multiply(BigDecimal.valueOf(e.gst)).divide(BigDecimal.valueOf(100),2,RoundingMode.HALF_UP);
         e.total=e.subtotal.add(e.tax);e.totalCost=e.subtotal;
-        return estimates.saveAndFlush(e);
+        Estimate saved=estimates.saveAndFlush(e);
+        if(invoices.findByEstimate_Id(e.id).isPresent()){
+            List<Payment> recorded=payments.findByEstimate_Id(e.id);
+            if(!recorded.isEmpty())syncInvoice(saved,recorded);
+        }
+        return saved;
     }
     public void deleteEstimate(String id){
         Estimate e=locked(id);conflict(payments.existsByEstimate_Id(id),"Cannot delete an estimate with recorded payments");
@@ -77,7 +88,25 @@ public class BillingService {
     public Payment getPayment(String id){return find(payments,id);}
     public List<Invoice> listInvoices(){return invoices.findAll();}
     public Invoice getInvoice(String id){return find(invoices,id);}
-    public Invoice updateInvoiceNote(String id,InvoiceNote r){Invoice invoice=find(invoices,id);invoice.note=r.note();return invoices.save(invoice);}
+    public Invoice updateInvoiceEmail(String id,InvoiceEmail r){
+        Invoice initial=find(invoices,id);locked(initial.estimate.id);
+        Invoice invoice=find(invoices,id);invoice.emailId=r.emailId().trim();return invoices.saveAndFlush(invoice);
+    }
+    public Invoice generateInvoice(String estimateId,InvoiceEmail r){
+        Estimate e=locked(estimateId);
+        List<Payment> recorded=payments.findByEstimate_Id(e.id);
+        require(!recorded.isEmpty(),"Record a partial or full payment before generating an invoice");
+        Invoice invoice=syncInvoice(e,recorded);
+        invoice.emailId=r.emailId().trim();return invoices.saveAndFlush(invoice);
+    }
+    public void deleteInvoice(String id){
+        Invoice initial=find(invoices,id);Estimate e=locked(initial.estimate.id);
+        Invoice invoice=find(invoices,id);
+        List<Payment> recorded=payments.findByEstimate_Id(e.id);
+        for(Payment p:recorded){if(p.invoice!=null&&id.equals(p.invoice.id))p.invoice=null;}
+        payments.saveAll(recorded);payments.flush();
+        invoices.delete(invoice);invoices.flush();
+    }
 
     public BigDecimal amountPaid(String estimateId){
         return payments.findByEstimate_Id(estimateId).stream().map(p->p.amount).reduce(BigDecimal.ZERO,BigDecimal::add);
@@ -96,22 +125,42 @@ public class BillingService {
         Payment p=new Payment();p.id=id("PAY");p.estimate=estimate;p.date=r.date();p.amount=r.amount();
         p.method=method;p.reference=r.reference().trim();
 
-        if(r.amount().compareTo(remaining)==0){
-            Invoice invoice=invoices.findByEstimate_Id(estimate.id).orElseGet(()->createInvoice(estimate,r.date()));
-            // Link all previous partial payments as well.
-            for(Payment old:previous){old.invoice=invoice;}
-            payments.saveAll(previous);
-            p.invoice=invoice;
-        }
-        return payments.saveAndFlush(p);
+        p.paidAt=LocalDateTime.of(r.date(),r.paymentTime()==null?LocalTime.MIDNIGHT:r.paymentTime());
+        payments.saveAndFlush(p);
+        List<Payment> all=new ArrayList<>(previous);all.add(p);
+        syncInvoice(estimate,all);
+        return p;
     }
 
-    private Invoice createInvoice(Estimate e,java.time.LocalDate date){
-        Invoice i=new Invoice();i.id=id("INV");i.estimate=e;i.client=e.client;i.chain=e.chain;
+    // One cumulative invoice per estimate. Additional payments update the balance.
+    private Invoice syncInvoice(Estimate e,List<Payment> recorded){
+        Invoice i=invoices.findByEstimate_Id(e.id).orElseGet(()->{
+            Invoice created=new Invoice();created.id=id("INV");created.estimate=e;
+            created.note="";return created;
+        });
+        if(i.invoiceNo==null){
+            int n=invoiceNumbers.saveAndFlush(new InvoiceNumber()).id;
+            require(n<=9000,"Four-digit invoice numbers exhausted; contact administrator");
+            i.invoiceNumericId=n;i.invoiceNo=n+999;
+        }
+        if(e.estimatedId==null)e.estimatedId=estimateNumbers.saveAndFlush(new EstimateNumber()).id;
+        i.client=e.client;i.chain=e.chain;i.estimatedId=e.estimatedId;
         i.clientName=e.client.name;i.clientEmail=e.client.email;i.clientGstin=e.client.gstin;
-        i.date=date;i.description=e.description;i.quantity=e.quantity;i.rate=e.rate;i.gst=e.gst;
-        i.subtotal=e.subtotal;i.tax=e.tax;i.amount=e.total;i.status="Paid";i.note="";
-        return invoices.save(i);
+        i.companyName=e.chain.companyName==null?e.chain.name:e.chain.companyName;
+        i.chainGstn=e.chain.gstnNo;
+        if(i.emailId==null&&e.client.email!=null&&e.client.email.length()<=50)i.emailId=e.client.email;
+        i.description=e.description;i.serviceDetails=e.description.length()<=100?e.description:e.description.substring(0,100);
+        i.quantity=e.quantity;i.qty=e.quantity;i.rate=e.rate;i.costPerQty=e.rate;i.gst=e.gst;
+        i.subtotal=e.subtotal;i.tax=e.tax;i.amount=e.total;i.amountPayable=e.total;
+        i.amountPaid=recorded.stream().map(p->p.amount).reduce(BigDecimal.ZERO,BigDecimal::add);
+        i.balance=e.total.subtract(i.amountPaid);
+        i.status=i.balance.signum()==0?"Paid":"Partial";
+        i.dateOfPayment=recorded.stream().map(p->p.paidAt==null?p.date.atStartOfDay():p.paidAt).max(LocalDateTime::compareTo).orElseThrow();
+        i.date=i.dateOfPayment.toLocalDate();i.dateOfService=e.deliveryDate;i.deliveryDetails=e.deliveryDetails;
+        Invoice saved=invoices.saveAndFlush(i);
+        for(Payment p:recorded)p.invoice=saved;
+        payments.saveAll(recorded);payments.flush();
+        return saved;
     }
 
     public List<Map<String,Object>> billingReport(){
