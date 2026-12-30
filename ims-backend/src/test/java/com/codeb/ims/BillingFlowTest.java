@@ -44,10 +44,10 @@ class BillingFlowTest {
 
     @Test
     void fullBillingFlow()throws Exception {
-        create("subzones","{\"id\":\"SZ-T\",\"name\":\"Test Subzone\"}");
-        create("groups","{\"id\":\"GR-T\",\"name\":\"Test Group\",\"subzoneId\":\"SZ-T\"}");
+        create("groups","{\"id\":\"GR-T\",\"name\":\"Test Group\"}");
         String chain=idOf(create("chains","{\"companyName\":\"Test Chain\",\"gstnNo\":\"27ABCDE1234F1Z5\",\"groupId\":\"GR-T\"}"));
         create("brands","{\"id\":\"BR-T\",\"name\":\"Test Brand\",\"chainId\":\""+chain+"\"}");
+        create("subzones","{\"id\":\"SZ-T\",\"zoneName\":\"Test Subzone\",\"brandId\":\"BR-T\"}");
         String client=idOf(create("clients","""
             {"name":"Test Client","email":"test@example.com","phone":"1234567890","group":"GR-T","chain":"%s","brand":"BR-T","subzone":"SZ-T"}
             """.formatted(chain)));

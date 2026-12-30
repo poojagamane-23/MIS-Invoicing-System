@@ -154,40 +154,7 @@
       }
     },
     {
-      "name": "02 Create subzone",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          },
-          {
-            "key": "X-CSRF-TOKEN",
-            "value": "{{csrf}}"
-          }
-        ],
-        "url": "{{baseUrl}}/subzones",
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"name\": \"Nashik\",\n  \"description\": \"Demo subzone\"\n}"
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "type": "text/javascript",
-            "exec": [
-              "pm.test(\"Created\", () => pm.response.to.have.status(201));",
-              "pm.collectionVariables.set(\"subzoneId\", pm.response.json().id);"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "name": "03 Create group",
+      "name": "02 Create group",
       "request": {
         "method": "POST",
         "header": [
@@ -203,7 +170,7 @@
         "url": "{{baseUrl}}/groups",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"name\": \"Retail Demo (unique per run)\",\n  \"subzoneId\": \"{{subzoneId}}\"\n}"
+          "raw": "{\n  \"name\": \"Retail Demo (unique per run)\"\n}"
         }
       },
       "event": [
@@ -220,7 +187,7 @@
       ]
     },
     {
-      "name": "04 Create chain",
+      "name": "03 Create chain",
       "request": {
         "method": "POST",
         "header": [
@@ -253,7 +220,7 @@
       ]
     },
     {
-      "name": "05 Create brand",
+      "name": "04 Create brand",
       "request": {
         "method": "POST",
         "header": [
@@ -280,6 +247,39 @@
             "exec": [
               "pm.test(\"Created\", () => pm.response.to.have.status(201));",
               "pm.collectionVariables.set(\"brandId\", pm.response.json().id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Create zone",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "X-CSRF-TOKEN",
+            "value": "{{csrf}}"
+          }
+        ],
+        "url": "{{baseUrl}}/subzones",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"zoneName\": \"Nashik\",\n  \"brandId\": \"{{brandId}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"Created\", () => pm.response.to.have.status(201));",
+              "pm.collectionVariables.set(\"subzoneId\", pm.response.json().id);"
             ]
           }
         }

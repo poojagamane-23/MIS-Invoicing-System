@@ -69,3 +69,6 @@ React production build verified. New integration tests are provided in the backe
 
 ## Module 4 - Brand Management
 See [README-MODULE-4.md](README-MODULE-4.md) for the Brand Management workflow, database compatibility notes, test steps and deployment guidance.
+
+## Module 5 - Zone Management
+See [README-MODULE-5.md](README-MODULE-5.md) for setup, database compatibility, testing and deployment. The earlier basic Subzones screen is now replaced by Zone Management.

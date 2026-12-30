@@ -94,7 +94,7 @@ class BrandManagementTest {
         assertTrue(brands.findById(second).orElseThrow().isActive);
         mvc.perform(auth(delete("/api/chains/"+ca))).andExpect(status().isConflict());
 
-        String independentZone=create("subzones",Map.of("name","Independent client zone"));
+        String independentZone=create("subzones",Map.of("zoneName","Independent client zone","brandId",third));
         create("clients",Map.of("name","Brand test client","email","module4@example.com","phone","1234567890",
           "group",b,"chain",cb,"brand",third,"subzone",independentZone));
         mvc.perform(auth(delete("/api/brands/"+third))).andExpect(status().isConflict());

@@ -19,13 +19,14 @@ public class CustomerService {
     private final SubzoneRepository subzones;
     private final ChainNumberRepository numbers;
     private final BrandNumberRepository brandNumbers;
+    private final ZoneNumberRepository zoneNumbers;
     private final EstimateRepository estimates;
     private final InvoiceRepository invoices;
 
     public CustomerService(ClientRepository clients,ClientGroupRepository groups,
                            ChainRepository chains,BrandRepository brands,SubzoneRepository subzones,
-                           ChainNumberRepository numbers,BrandNumberRepository brandNumbers,EstimateRepository estimates,InvoiceRepository invoices){
-        this.clients=clients;this.groups=groups;this.chains=chains;this.brands=brands;this.subzones=subzones;this.numbers=numbers;this.brandNumbers=brandNumbers;this.estimates=estimates;this.invoices=invoices;
+                           ChainNumberRepository numbers,BrandNumberRepository brandNumbers,ZoneNumberRepository zoneNumbers,EstimateRepository estimates,InvoiceRepository invoices){
+        this.clients=clients;this.groups=groups;this.chains=chains;this.brands=brands;this.subzones=subzones;this.numbers=numbers;this.brandNumbers=brandNumbers;this.zoneNumbers=zoneNumbers;this.estimates=estimates;this.invoices=invoices;
     }
 
     public List<? extends NamedEntity> listMaster(String resource){return masterRepository(resource).findAll();}
@@ -60,8 +61,11 @@ public class CustomerService {
                     require(g.chain.isActive,"Select an active chain");
                     require(g.chain.customerGroup==null||g.chain.customerGroup.id.equals(recordId),"Chain belongs to a different group");
                 }
-                if(request.subzoneId()!=null&&!request.subzoneId().isBlank())
-                    g.subzone=find(subzones,request.subzoneId());
+                if(request.subzoneId()!=null&&!request.subzoneId().isBlank()){
+                    g.subzone=lockedSubzone(request.subzoneId());
+                    require(g.subzone.isActive&&!g.subzone.getNeedsSetup(),"Select an active, configured zone");
+                    require(recordId.equals(g.subzone.getGroupId()),"Zone belongs to a different group");
+                }
                 for(Client c:clients.findAll())if(c.clientGroup.id.equals(recordId)){
                     require(c.clientChain.customerGroup!=null||g.chain==null||g.chain.id.equals(c.clientChain.id),"Group chain conflicts with an existing client");
                     require(g.subzone==null||g.subzone.id.equals(c.clientSubzone.id),"Group subzone conflicts with an existing client");
@@ -70,19 +74,7 @@ public class CustomerService {
             }
             case "chains" -> throw new IllegalArgumentException("Use the Chain Management endpoint");
             case "brands" -> throw new IllegalArgumentException("Use the Brand Management endpoint");
-            case "subzones" -> {
-                Brand brand=request.brandId()==null||request.brandId().isBlank()?null:lockedBrand(request.brandId());
-                if(brand!=null) require(brand.isActive&&!brand.getNeedsSetup(),"Select an active, configured brand");
-                Subzone z=existingId==null?new Subzone():lockedSubzone(existingId);
-                // Preserve old links on name-only edits. Explicit reassignment must agree with clients.
-                if(brand!=null){
-                    conflict(clients.existsByClientSubzone_IdAndClientBrand_IdNot(recordId,brand.id),
-                        "Subzone belongs to a different brand in existing client records.");
-                    z.brand=brand;
-                }
-                setMaster(z,recordId,request);
-                yield subzones.saveAndFlush(z);
-            }
+            case "subzones" -> throw new IllegalArgumentException("Use the Zone Management endpoint");
             default -> throw new IllegalArgumentException("Unknown master");
         };
     }
@@ -111,6 +103,7 @@ public class CustomerService {
         }
         if("chains".equals(resource)){setChainActive(id,false);return;}
         if("brands".equals(resource)){setBrandActive(id,false);return;}
+        if("subzones".equals(resource)){setZoneActive(id,false);return;}
         JpaRepository<? extends NamedEntity,String> repo=masterRepository(resource);
         find(repo,id);repo.deleteById(id);repo.flush();
     }
@@ -136,7 +129,8 @@ public class CustomerService {
         conflict(chains.existsByGstnNoIgnoreCaseAndIdNot(gst,chain.id),"GSTN number already exists");
         // Cannot move a chain to a group which contradicts existing customer or legacy group links.
         conflict(clients.existsByClientChain_IdAndClientGroup_IdNot(chain.id,group.id)
-            ||groups.existsByChain_IdAndIdNot(chain.id,group.id),"Chain has existing customer or group relationships; cannot change to this group.");
+            ||groups.existsByChain_IdAndIdNot(chain.id,group.id)
+            ||groups.existsBySubzone_Brand_Chain_IdAndIdNot(chain.id,group.id),"Chain has existing customer or group relationships; cannot change to this group.");
         if(chain.chainId==null)chain.chainId=numbers.saveAndFlush(new ChainNumber()).id;
         chain.name=name;
         chain.companyName=name;
@@ -189,6 +183,8 @@ public class CustomerService {
         }else if(request.id()!=null) require(existingId.equals(request.id()),"ID cannot be changed");
         conflict(clients.existsByClientBrand_IdAndClientChain_IdNot(brand.id,chain.id),
             "Cannot change company because this brand has clients linked to another company.");
+        conflict(groups.existsBySubzone_Brand_IdAndIdNot(brand.id,chain.getGroupId()),
+            "Cannot change company because a zone is linked to another group.");
         if(brand.brandId==null)brand.brandId=brandNumbers.saveAndFlush(new BrandNumber()).id;
         brand.name=name;
         brand.brandName=name;
@@ -211,6 +207,46 @@ public class CustomerService {
         return brands.saveAndFlush(brand);
     }
 
+    public List<Subzone> listZones(String brandId,String chainId,String groupId){
+        return subzones.findAll().stream()
+            .filter(z->brandId==null||brandId.isBlank()||brandId.equals(z.getBrandId()))
+            .filter(z->chainId==null||chainId.isBlank()||chainId.equals(z.getChainId()))
+            .filter(z->groupId==null||groupId.isBlank()||groupId.equals(z.getGroupId()))
+            .toList();
+    }
+
+    public Subzone saveZone(String existingId,ZoneRequest request){
+        String name=request.zoneName().trim();
+        require(!name.isBlank()&&name.length()<=50,"Zone name must contain 1 to 50 characters");
+        Brand brand=lockedBrand(request.brandId());
+        require(brand.isActive&&!brand.getNeedsSetup()&&brand.chain.isActive,"Select an active, configured brand");
+        Subzone zone=existingId==null?new Subzone():lockedSubzone(existingId);
+        if(existingId==null){
+            zone.id=request.id()==null?id("SZ"):request.id();
+            conflict(subzones.existsById(zone.id),"ID already exists");
+        }else if(request.id()!=null) require(existingId.equals(request.id()),"ID cannot be changed");
+        conflict(clients.existsByClientSubzone_IdAndClientBrand_IdNot(zone.id,brand.id),
+            "Cannot change brand because the zone has clients linked to another brand.");
+        conflict(groups.existsBySubzone_IdAndIdNot(zone.id,brand.getGroupId()),
+            "Cannot change brand because the zone is linked to another group.");
+        if(zone.zoneId==null)zone.zoneId=zoneNumbers.saveAndFlush(new ZoneNumber()).id;
+        zone.name=name;
+        zone.zoneName=name;
+        zone.brand=brand;
+        return subzones.saveAndFlush(zone);
+    }
+
+    public Subzone setZoneActive(String id,boolean active){
+        Subzone zone=lockedSubzone(id);
+        if(active){
+            require(!zone.getNeedsSetup(),"Complete the zone details before reactivation");
+            require(zone.brand.isActive&&zone.brand.chain.isActive,"Select an active brand and company before reactivation");
+        }
+        // Retain historical client/group relationships. New assignments reject inactive zones.
+        zone.isActive=active;
+        return subzones.saveAndFlush(zone);
+    }
+
     public List<Client> listClients(){return clients.findAll();}
     public Client getClient(String id){return find(clients,id);}
     public Client saveClient(String existingId,ClientRequest r){
@@ -227,7 +263,8 @@ public class CustomerService {
         c.clientBrand=lockedBrand(r.brand());
         require(c.clientBrand.isActive&&!c.clientBrand.getNeedsSetup(),"Select an active, configured brand");
         c.clientSubzone=lockedSubzone(r.subzone());
-        require(c.clientSubzone.brand==null||c.clientSubzone.brand.id.equals(c.clientBrand.id),"Subzone belongs to a different brand");
+        require(c.clientSubzone.isActive&&!c.clientSubzone.getNeedsSetup(),"Select an active, configured zone");
+        require(c.clientSubzone.brand.id.equals(c.clientBrand.id),"Subzone belongs to a different brand");
         require(c.clientChain.customerGroup!=null||c.clientGroup.chain==null||c.clientGroup.chain.id.equals(c.clientChain.id),"Client chain differs from group chain");
         require(c.clientGroup.subzone==null||c.clientGroup.subzone.id.equals(c.clientSubzone.id),"Client subzone differs from group subzone");
         require(c.clientBrand.chain==null||c.clientBrand.chain.id.equals(c.clientChain.id),"Client chain differs from brand chain");

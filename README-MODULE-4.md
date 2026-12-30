@@ -77,3 +77,5 @@ Continue using the same GitHub repository and existing Render Docker service wit
 ## Verification status
 
 React production build passed in the available environment. BrandManagementTest and updated prior tests are included. Maven/dependencies and a live MySQL instance were not available in this environment; backend integration tests, schema migration, and deployment must be verified locally/online before submission. This is the existing Module 3 source snapshot, not a fresh clone of the latest deployed GitHub commit.
+
+**Module 5 note:** The basic Subzones form described here is superseded by Zone Management. A brand is now mandatory when adding or updating a zone. See README-MODULE-5.md.

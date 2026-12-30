@@ -78,10 +78,10 @@ class GroupManagementTest {
             .andExpect(status().isConflict());
         assertTrue(groups.findById(linked).orElseThrow().isActive);
 
-        String subzone=create("subzones","{\"name\":\"Module 2 Subzone\"}");
         String clientGroup=create("groups","{\"name\":\"Module 2 Client Linked Group\"}");
         String clientChain=create("chains","{\"companyName\":\"Module 2 Client Chain\",\"gstnNo\":\"27ABCDE1234F3Z5\",\"groupId\":\""+clientGroup+"\"}");
         String brand=create("brands","{\"brandName\":\"Module 2 Brand\",\"chainId\":\""+clientChain+"\"}");
+        String subzone=create("subzones","{\"zoneName\":\"Module 2 Subzone\",\"brandId\":\""+brand+"\"}");
         String clientBody="""
             {"name":"Module 2 Client","email":"module2@example.com","phone":"1234567890","group":"%s","chain":"%s","brand":"%s","subzone":"%s"}
             """.formatted(clientGroup,clientChain,brand,subzone);

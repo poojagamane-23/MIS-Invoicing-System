@@ -10,6 +10,11 @@ public final class Requests {
         @Pattern(regexp="[A-Za-z0-9_-]{1,48}") String id,
         @NotBlank @Size(max=150) String name,
         @Size(max=500) String description, String chainId, String subzoneId, String brandId) {}
+    public record ZoneRequest(
+        @Pattern(regexp="[A-Za-z0-9_-]{1,48}") String id,
+        @com.fasterxml.jackson.annotation.JsonAlias("name")
+        @NotBlank(message="Zone name is required") @Size(max=50) String zoneName,
+        @NotBlank(message="Select a brand") String brandId) {}
     public record BrandRequest(
         @Pattern(regexp="[A-Za-z0-9_-]{1,48}") String id,
         @com.fasterxml.jackson.annotation.JsonAlias("name")

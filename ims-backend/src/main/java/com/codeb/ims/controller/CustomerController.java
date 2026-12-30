@@ -12,16 +12,16 @@ public class CustomerController {
     private final CustomerService service;
     public CustomerController(CustomerService service){this.service=service;}
 
-    @GetMapping("/{resource:groups|subzones}")
-    public List<? extends NamedEntity> list(@PathVariable String resource){return service.listMaster(resource);}
-    @GetMapping("/{resource:groups|subzones}/{id}")
-    public NamedEntity get(@PathVariable String resource,@PathVariable String id){return service.getMaster(resource,id);}
-    @PostMapping("/{resource:groups|subzones}") @ResponseStatus(HttpStatus.CREATED)
-    public NamedEntity create(@PathVariable String resource,@Valid @RequestBody Master request){return service.saveMaster(resource,null,request);}
-    @PutMapping("/{resource:groups|subzones}/{id}")
-    public NamedEntity update(@PathVariable String resource,@PathVariable String id,@Valid @RequestBody Master request){return service.saveMaster(resource,id,request);}
-    @DeleteMapping("/{resource:groups|subzones}/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable String resource,@PathVariable String id){service.deleteMaster(resource,id);}
+    @GetMapping("/groups")
+    public List<? extends NamedEntity> list(){return service.listMaster("groups");}
+    @GetMapping("/groups/{id}")
+    public NamedEntity get(@PathVariable String id){return service.getMaster("groups",id);}
+    @PostMapping("/groups") @ResponseStatus(HttpStatus.CREATED)
+    public NamedEntity create(@Valid @RequestBody Master request){return service.saveMaster("groups",null,request);}
+    @PutMapping("/groups/{id}")
+    public NamedEntity update(@PathVariable String id,@Valid @RequestBody Master request){return service.saveMaster("groups",id,request);}
+    @DeleteMapping("/groups/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable String id){service.deleteMaster("groups",id);}
 
     // Group activation is admin-only under the existing SecurityConfig.
     public record GroupStatus(@jakarta.validation.constraints.NotNull Boolean active) {}
@@ -60,6 +60,25 @@ public class CustomerController {
     @PatchMapping("/brands/{id}/active")
     public Brand brandStatus(@PathVariable String id,@Valid @RequestBody GroupStatus request){
         return service.setBrandActive(id,request.active());
+    }
+
+    @GetMapping("/subzones")
+    public List<Subzone> zones(@RequestParam(required=false) String brandId,
+                               @RequestParam(required=false) String chainId,
+                               @RequestParam(required=false) String groupId){
+        return service.listZones(brandId,chainId,groupId);
+    }
+    @GetMapping("/subzones/{id}")
+    public NamedEntity zone(@PathVariable String id){return service.getMaster("subzones",id);}
+    @PostMapping("/subzones") @ResponseStatus(HttpStatus.CREATED)
+    public Subzone createZone(@Valid @RequestBody ZoneRequest request){return service.saveZone(null,request);}
+    @PutMapping("/subzones/{id}")
+    public Subzone updateZone(@PathVariable String id,@Valid @RequestBody ZoneRequest request){return service.saveZone(id,request);}
+    @DeleteMapping("/subzones/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteZone(@PathVariable String id){service.setZoneActive(id,false);}
+    @PatchMapping("/subzones/{id}/active")
+    public Subzone zoneStatus(@PathVariable String id,@Valid @RequestBody GroupStatus request){
+        return service.setZoneActive(id,request.active());
     }
 
     @GetMapping("/clients") public List<Client> clients(){return service.listClients();}

@@ -7,6 +7,9 @@ import java.util.*;
 public interface ClientGroupRepository extends JpaRepository<ClientGroup, String> {
     boolean existsByChain_Id(String id);
     boolean existsByChain_IdAndIdNot(String chainId,String id);
+    boolean existsBySubzone_IdAndIdNot(String zoneId,String groupId);
+    boolean existsBySubzone_Brand_IdAndIdNot(String brandId,String groupId);
+    boolean existsBySubzone_Brand_Chain_IdAndIdNot(String chainId,String groupId);
     boolean existsByNameIgnoreCaseAndIdNot(String name,String id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
