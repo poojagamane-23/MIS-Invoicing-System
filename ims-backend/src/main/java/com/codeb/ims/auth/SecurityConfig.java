@@ -32,6 +32,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST,"/api/auth/register","/api/auth/login","/api/auth/verify","/api/auth/resend","/api/auth/forgot","/api/auth/reset").permitAll()
                 .requestMatchers("/api/auth/me","/api/auth/logout").authenticated()
                 .requestMatchers("/api/admin/**","/api/employees/**","/api/attendance/**","/api/leaves/**","/api/payroll/**","/api/reports/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE,"/api/estimates/**").hasAnyRole("ADMIN","SALES")
                 .requestMatchers(HttpMethod.DELETE,"/api/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.GET,"/api/groups/**","/api/chains/**","/api/brands/**","/api/subzones/**").hasAnyRole("ADMIN","SALES")
                 .requestMatchers("/api/groups/**","/api/chains/**","/api/brands/**","/api/subzones/**").hasRole("ADMIN")

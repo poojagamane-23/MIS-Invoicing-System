@@ -54,11 +54,22 @@ class BillingFlowTest {
         mvc.perform(get("/api/clients/"+client)).andExpect(status().isOk())
             .andExpect(jsonPath("$.chain").value(chain));
         String estimateBody="""
-            {"clientId":"%s","date":"2026-01-01","description":"Support","quantity":2,"rate":100,"gst":18,"status":"Accepted"}
+            {"clientId":"%s","date":"2026-01-01","description":"Support","quantity":2,"rate":100,"gst":18,"status":"Accepted","deliveryDate":"2026-01-10","deliveryDetails":"On site"}
             """.formatted(client);
+        String temporary=idOf(create("estimates",estimateBody));
+        mvc.perform(put("/api/estimates/"+temporary).contentType(MediaType.APPLICATION_JSON).content(estimateBody.replace("Support","Maintenance")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.service").value("Maintenance"));
+        mvc.perform(MockMvcRequestBuilders.delete("/api/estimates/"+temporary).session(session).header("X-CSRF-TOKEN",csrf))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/estimates/"+temporary)).andExpect(status().isNotFound());
+        mvc.perform(post("/api/estimates").contentType(MediaType.APPLICATION_JSON).content(estimateBody.replace("2026-01-10","2025-12-30")))
+            .andExpect(status().isBadRequest());
         String estimate=idOf(create("estimates",estimateBody));
         mvc.perform(get("/api/estimates/"+estimate)).andExpect(status().isOk())
-            .andExpect(jsonPath("$.chainId").value(chain)).andExpect(jsonPath("$.total").value(236.0));
+            .andExpect(jsonPath("$.chainId").value(chain)).andExpect(jsonPath("$.total").value(236.0))
+            .andExpect(jsonPath("$.estimatedId").isNumber()).andExpect(jsonPath("$.totalCost").value(200.0))
+            .andExpect(jsonPath("$.groupName").value("Test Group")).andExpect(jsonPath("$.brandName").value("Test Brand"))
+            .andExpect(jsonPath("$.zoneName").value("Test Subzone")).andExpect(jsonPath("$.deliveryDate").value("2026-01-10"));
         mvc.perform(post("/api/payments").contentType(MediaType.APPLICATION_JSON).content(payment(estimate,237,"OVER")))
             .andExpect(status().isBadRequest());
         String first=idOf(create("payments",payment(estimate,100,"REF-A")));
@@ -66,6 +77,8 @@ class BillingFlowTest {
         mvc.perform(put("/api/estimates/"+estimate).contentType(MediaType.APPLICATION_JSON).content(estimateBody))
             .andExpect(status().isConflict());
         mvc.perform(post("/api/payments").contentType(MediaType.APPLICATION_JSON).content(payment(estimate,1,"REF-A")))
+            .andExpect(status().isConflict());
+        mvc.perform(MockMvcRequestBuilders.delete("/api/estimates/"+estimate).session(session).header("X-CSRF-TOKEN",csrf))
             .andExpect(status().isConflict());
         String finalPayment=create("payments",payment(estimate,136,"REF-B"));
         String invoice=mapper.readTree(finalPayment).get("invoiceId").asText();

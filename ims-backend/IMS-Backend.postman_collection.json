@@ -335,7 +335,7 @@
         "url": "{{baseUrl}}/estimates",
         "body": {
           "mode": "raw",
-          "raw": "{\n  \"clientId\": \"{{clientId}}\",\n  \"date\": \"2026-12-29\",\n  \"description\": \"Service\",\n  \"quantity\": 2,\n  \"rate\": 1000,\n  \"gst\": 18,\n  \"status\": \"Accepted\"\n}"
+          "raw": "{\n  \"clientId\": \"{{clientId}}\",\n  \"date\": \"2026-12-29\",\n  \"description\": \"Service\",\n  \"quantity\": 2,\n  \"rate\": 1000,\n  \"gst\": 18,\n  \"status\": \"Accepted\",\n  \"deliveryDate\": \"2027-01-10\",\n  \"deliveryDetails\": \"On-site service\"\n}"
         }
       },
       "event": [

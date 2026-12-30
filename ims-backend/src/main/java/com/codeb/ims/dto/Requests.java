@@ -36,10 +36,11 @@ public final class Requests {
         @NotNull @DecimalMin("0.01") @Digits(integer=11,fraction=2) BigDecimal amount,
         @NotBlank String status) {}
     public record EstimateRequest(@NotBlank String clientId,@NotNull LocalDate date,
-        @NotBlank @Size(max=500) String description,
-        @NotNull @Min(1) @Max(10000) Integer quantity,
-        @NotNull @DecimalMin("0.01") @Digits(integer=8,fraction=2) BigDecimal rate,
-        @NotNull Integer gst,@NotBlank String status) {}
+        @NotBlank @Size(max=100) @com.fasterxml.jackson.annotation.JsonAlias("service") String description,
+        @NotNull @Min(1) @Max(10000) @com.fasterxml.jackson.annotation.JsonAlias("qty") Integer quantity,
+        @NotNull @DecimalMin("0.01") @Digits(integer=8,fraction=2) @com.fasterxml.jackson.annotation.JsonAlias("costPerUnit") BigDecimal rate,
+        @NotNull Integer gst,@NotBlank String status,
+        @NotNull LocalDate deliveryDate, @Size(max=100) String deliveryDetails) {}
     public record PaymentRequest(@NotBlank String estimateId,@NotNull LocalDate date,
         @NotNull @DecimalMin("0.01") @Digits(integer=13,fraction=2) BigDecimal amount,
         @NotBlank String method,@NotBlank @Size(max=100) String reference) {}

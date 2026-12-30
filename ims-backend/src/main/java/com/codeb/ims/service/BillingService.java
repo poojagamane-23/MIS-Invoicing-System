@@ -20,9 +20,10 @@ public class BillingService {
     private final EstimateRepository estimates;
     private final PaymentRepository payments;
     private final InvoiceRepository invoices;
+    private final EstimateNumberRepository estimateNumbers;
 
-    public BillingService(ClientRepository clients,SaleRepository sales,EstimateRepository estimates,PaymentRepository payments,InvoiceRepository invoices){
-        this.clients=clients;this.sales=sales;this.estimates=estimates;this.payments=payments;this.invoices=invoices;
+    public BillingService(ClientRepository clients,SaleRepository sales,EstimateRepository estimates,PaymentRepository payments,InvoiceRepository invoices,EstimateNumberRepository estimateNumbers){
+        this.clients=clients;this.sales=sales;this.estimates=estimates;this.payments=payments;this.invoices=invoices;this.estimateNumbers=estimateNumbers;
     }
     public List<Sale> listSales(){return sales.findAll();}
     public Sale getSale(String id){return find(sales,id);}
@@ -46,14 +47,26 @@ public class BillingService {
         else conflict(payments.existsByEstimate_Id(e.id),"An estimate with payments cannot be edited");
         e.client=find(clients,r.clientId());
         // The chain is derived from the client, not trusted from the request.
-        e.chain=e.client.clientChain;e.date=r.date();e.description=r.description();
+        Client c=e.client;
+        require(c.clientGroup.isActive && c.clientChain.isActive && c.clientBrand.isActive && c.clientSubzone.isActive
+            && !c.clientSubzone.getNeedsSetup() && !c.clientBrand.getNeedsSetup() && !c.clientChain.getNeedsSetup(),
+            "Select a client with an active, configured group, chain, brand and zone");
+        require(c.clientGroup.id.equals(c.clientChain.getGroupId()) && c.clientChain.id.equals(c.clientBrand.getChainId())
+            && c.clientBrand.id.equals(c.clientSubzone.getBrandId()), "Client hierarchy does not match; update the client first");
+        require(c.clientGroup.name.length()<=50,"Group name must be 50 characters or fewer for estimates");
+        require(!r.deliveryDate().isBefore(r.date()),"Delivery date cannot be before the estimate date");
+        e.chain=c.clientChain;e.date=r.date();e.description=r.description().trim();
         e.quantity=r.quantity();e.rate=r.rate();e.gst=r.gst();
+        e.groupName=c.clientGroup.name;e.brandName=c.clientBrand.brandName;e.zoneName=c.clientSubzone.zoneName;
+        e.service=e.description;e.qty=e.quantity;e.costPerUnit=e.rate;
+        e.deliveryDate=r.deliveryDate();e.deliveryDetails=r.deliveryDetails()==null?"":r.deliveryDetails().trim();
+        if(e.estimatedId==null)e.estimatedId=estimateNumbers.saveAndFlush(new EstimateNumber()).id;
         require(Set.of(0,5,12,18,28).contains(e.gst),"Unsupported GST rate");
         e.status=choice(r.status(),"Draft","Sent","Accepted");
         e.subtotal=e.rate.multiply(BigDecimal.valueOf(e.quantity)).setScale(2,RoundingMode.HALF_UP);
         e.tax=e.subtotal.multiply(BigDecimal.valueOf(e.gst)).divide(BigDecimal.valueOf(100),2,RoundingMode.HALF_UP);
-        e.total=e.subtotal.add(e.tax);
-        return estimates.save(e);
+        e.total=e.subtotal.add(e.tax);e.totalCost=e.subtotal;
+        return estimates.saveAndFlush(e);
     }
     public void deleteEstimate(String id){
         Estimate e=locked(id);conflict(payments.existsByEstimate_Id(id),"Cannot delete an estimate with recorded payments");
